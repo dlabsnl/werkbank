@@ -105,12 +105,16 @@ pub fn stage(target: &Path, exe: &[u8]) -> io::Result<()> {
 }
 
 /// A download with Windows' own curl.exe (TLS by Windows, https only, also after a redirect), without a window.
+/// `-q` (must come first) skips the user's _curlrc; the size cap keeps a hostile host from filling memory.
 fn get(url: &str) -> Result<Vec<u8>, String> {
     let curl =
         std::env::var("SystemRoot").map_or("curl".into(), |r| format!(r"{r}\System32\curl.exe"));
     let mut cmd = Command::new(&curl);
     cmd.args([
+        "-q",
         "-fsSL",
+        "--max-filesize",
+        "200M",
         "--proto",
         "=https",
         "--proto-redir",

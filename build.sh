@@ -35,7 +35,8 @@ npx eslint .
 # the official Rust style (rustfmt) and clippy's warnings, so they never drift
 (cd src-tauri && cargo fmt --check && cargo xwin clippy --target x86_64-pc-windows-msvc --release --all-targets -- -D warnings)
 # the Rust unit tests that need Windows (api.rs) build into werkbank-tests.exe, run next to the selftest on Windows
-(cd src-tauri && cargo xwin test --target x86_64-pc-windows-msvc --release --no-run   && cp "$(ls -t target/x86_64-pc-windows-msvc/release/deps/werkbank-*.exe | head -1)" target/x86_64-pc-windows-msvc/release/werkbank-tests.exe)
+# (cargo before 1.100 put the test exe in release/deps, newer cargo in release/build/werkbank/<hash>/out)
+(cd src-tauri && cargo xwin test --target x86_64-pc-windows-msvc --release --no-run   && cp "$(ls -t $(find target/x86_64-pc-windows-msvc/release/deps target/x86_64-pc-windows-msvc/release/build -name 'werkbank-*.exe' 2>/dev/null) | head -1)" target/x86_64-pc-windows-msvc/release/werkbank-tests.exe)
 # expand.rs has no dependencies, so it is tested natively without pulling in the Linux webview stack.
 rustc --edition 2021 --test src-tauri/src/expand.rs -o /tmp/expand-test && /tmp/expand-test
 rustc --edition 2021 --test src-tauri/src/editor.rs -o /tmp/editor-test && /tmp/editor-test
