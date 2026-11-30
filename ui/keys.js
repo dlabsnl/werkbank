@@ -91,7 +91,7 @@ function shortcut(e, term) {
     e.preventDefault();
     return true;
   }
-  const ctrlShift = /** @type {Record<string, (() => void) | undefined>} */ ({ KeyP: openSwitcher, Enter: toggleZoom, NumpadEnter: toggleZoom, KeyD: duplicate })[e.code];
+  const ctrlShift = /** @type {Record<string, (() => void) | undefined>} */ ({ KeyP: openSwitcher, Space: nextWaiting, Enter: toggleZoom, NumpadEnter: toggleZoom, KeyD: duplicate })[e.code];
   if (e.ctrlKey && e.shiftKey && !e.altKey && ctrlShift) { ctrlShift(); e.preventDefault(); return true; }
   if (e.key === 'F2' && !e.ctrlKey && !e.altKey && !e.shiftKey) { renameActive(); e.preventDefault(); return true; }
   // Alt+arrow moves between panes; with a single pane the terminal gets it (shells use it to jump words)
@@ -129,7 +129,7 @@ window.addEventListener('keydown', (e) => {
   if (!typing && e.key === 'Delete' && selected.size) return deleteSelected();
   if (e.key === 'Escape') {
     if (clearSelection()) return;
-    if (!pageEl.hidden) return closeSettings();
+    if (!pageEl.hidden) return clearFind() || closeSettings(); // a filled find box clears first
     if (document.documentElement.classList.contains('fullscreen')) return toggleFullscreen();
   }
   shortcut(e, null);

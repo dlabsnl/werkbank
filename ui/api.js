@@ -59,7 +59,7 @@ async function typeInto(s, text, enter = true) {
   if (!s.resumable && profileOf(s)?.resume) { s.resumable = true; save(); }
   // evidence for the log when a prompt did not arrive (start() then begins fresh instead of resuming)
   if (isClaude(profileOf(s))) setTimeout(async () => {
-    if (findSession(s.id) && !(await invoke('has_conversation', { id: s.id }).catch(() => true))) log(`${s.name}: the typed prompt did not start a conversation`);
+    if (findSession(s.id) && !(await invoke('has_conversation', { id: convOf(s) }).catch(() => true))) log(`${s.name}: the typed prompt did not start a conversation`);
   }, 30000);
 }
 
@@ -101,10 +101,13 @@ function listTerminals() {
 // `replaces`: this search takes the place of the go-to box's earlier one, which then ends early and finds nothing.
 /** @param {string} query @param {boolean} replaces @returns {Promise<{ s: Session, g: Group, snippet: string }[]>} */
 async function searchConversations(query, replaces) {
-  const ids = allSessions().filter((s) => isClaude(profileOf(s))).map((s) => s.id);
-  if (!ids.length) return [];
-  const hits = await invoke('search_conversations', { ids, query, replaces });
-  return hits.flatMap(([id, snippet]) => { const f = findSession(id); return f ? [{ ...f, snippet }] : []; });
+  const ss = allSessions().filter((s) => isClaude(profileOf(s)));
+  if (!ss.length) return [];
+  const hits = await invoke('search_conversations', { ids: ss.map(convOf), query, replaces });
+  return hits.flatMap(([c, snippet]) => {
+    const s = ss.find((x) => convOf(x) === c), f = s && findSession(s.id);
+    return f ? [{ ...f, snippet }] : [];
+  });
 }
 // What is on a terminal's screen as text, without the empty lines at its end.
 /** @param {Runtime} r */
@@ -193,7 +196,7 @@ const API = {
     /** @type {string[]} */
     let lines;
     if (isClaude(profileOf(s))) {
-      const answer = await invoke('conversation_answer', { id: s.id });
+      const answer = await invoke('conversation_answer', { id: convOf(s) });
       if (answer === null) throw new Error(`"${label(s)}" has no answer to its last prompt yet`);
       lines = answer.split('\n');
       if (n) lines = lines.slice(-n);

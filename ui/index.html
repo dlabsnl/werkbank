@@ -22,6 +22,7 @@
     <aside>
       <div class="side-head"><span>Terminals</span><span><button id="showall" class="icon-btn" data-icon="grid" title="Show all terminals"></button><button id="undo" class="icon-btn" data-icon="undo" title="Nothing to undo" disabled></button><button id="newgroup" class="icon-btn" data-icon="folderPlus" title="New group"></button><button id="sidetoggle" class="icon-btn" data-icon="sidebar" title="Hide sidebar (Ctrl+Shift+B)"></button></span></div>
       <div id="groups"></div>
+      <div id="active" hidden></div>
       <div id="selbar" hidden></div>
       <div class="side-foot">
         <span id="mem"></span>
@@ -35,7 +36,13 @@
     <main>
       <div id="view"></div>
       <button id="sideopen" class="icon-btn" data-icon="sidebar" data-icon-size="18" title="Show sidebar (Ctrl+Shift+B)"></button>
-      <section id="settings-page" hidden></section>
+      <section id="settings-page" aria-label="Settings" hidden>
+        <div class="sp-head"><h1>Settings</h1>
+          <label class="sp-find"><span data-icon="search"></span><input id="sp-find" type="search" placeholder="Find a setting" spellcheck="false" aria-label="Find a setting"></label>
+          <button class="icon-btn" data-close data-icon="x" title="Close (Esc)"></button></div>
+        <nav id="sp-nav" aria-label="Settings pages"></nav>
+        <div id="sp-body"></div>
+      </section>
       <div id="empty">
         <div class="empty-card">
           <span data-icon="terminal" data-icon-size="28"></span>
@@ -45,6 +52,8 @@
         </div>
       </div>
     </main>
+    <div id="right-gutter" title="Drag to resize · double-click to reset" hidden></div>
+    <div id="rightbar" hidden></div>
   </div>
   <div id="menu" hidden></div>
   <button id="note" hidden></button>
@@ -67,6 +76,7 @@
   <script src="attention.js"></script>
   <script src="settings.js"></script>
   <script src="budget.js"></script>
+  <script src="active.js"></script>
   <script src="handoff.js"></script>
   <script src="memory.js"></script>
   <script src="window.js"></script>

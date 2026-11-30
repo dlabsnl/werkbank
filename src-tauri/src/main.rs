@@ -10,6 +10,7 @@ mod notify;
 mod pty;
 mod store;
 mod transcript;
+mod update;
 
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -197,12 +198,74 @@ fn toggle_window(app: &AppHandle) {
     }
 }
 
+/// The exe this Werkbank runs from, read at startup (an update renames it while it runs).
+static EXE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+/// The version an update put in place of the exe during this run; a later check only looks for a newer one.
+static STAGED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Settings > About: looks for a newer release and puts it in place of the exe for the next start (update.rs); the
+/// version waiting there, if any. One check at a time.
+#[tauri::command]
+async fn update_check(app: AppHandle) -> Result<Option<String>, String> {
+    if store::SELFTEST_DIR.get().is_some() {
+        return Err("no updates in the selftest".into());
+    }
+    let exe = EXE
+        .get()
+        .cloned()
+        .ok_or("the exe Werkbank runs from is unknown")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut staged = STAGED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let current = staged
+            .clone()
+            .unwrap_or_else(|| app.package_info().version.to_string());
+        match update::check(&exe, &current) {
+            Ok(Some(v)) => {
+                let line = format!(
+                    "update: {v} is in place of {}, it starts next time",
+                    exe.display()
+                );
+                store::write_log(&app, &line);
+                *staged = Some(v);
+            }
+            Ok(None) => {}
+            Err(e) => {
+                store::write_log(&app, &format!("update: {e}"));
+                return Err(e);
+            }
+        }
+        Ok(staged.clone())
+    })
+    .await
+    .map_err(store::es)?
+}
+
 /// The terminal a clicked notification pointed at when that click started Werkbank.
 static LAUNCH_TARGET: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 #[tauri::command]
 fn launch_target() -> Option<String> {
     LAUNCH_TARGET.get().cloned()
+}
+
+/// Asks Windows to start Werkbank again after a restart or update when it was open then (Settings > Accounts >
+/// Sign-in options > "Automatically save my restartable apps"; Windows only does it for an app that ran 60 s or more).
+/// Not after a crash or hang: a start that keeps failing must not loop.
+fn restart_after_reboot(app: &AppHandle) {
+    use windows::Win32::System::Recovery::{
+        RegisterApplicationRestart, RESTART_NO_CRASH, RESTART_NO_HANG,
+    };
+    // SAFETY: a null command line is allowed (restart without arguments); the call only records it for this process
+    if let Err(e) = unsafe {
+        RegisterApplicationRestart(
+            windows::core::PCWSTR::null(),
+            RESTART_NO_CRASH | RESTART_NO_HANG,
+        )
+    } {
+        store::write_log(app, &format!("restart after reboot not registered: {e}"));
+    }
 }
 
 fn main() {
@@ -220,6 +283,9 @@ fn main() {
                 .is_some_and(|a| api::COMMANDS.contains(&a.as_str())))
     {
         std::process::exit(api::run_cli(&args));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = EXE.set(exe);
     }
     let mut builder = tauri::Builder::default();
     if selftest {
@@ -310,9 +376,11 @@ fn main() {
             }
             // Win+Ctrl+W: Win+Shift / Win+Alt combinations are often taken by other tools, and Ctrl+Alt is AltGr
             // on many keyboards. Taken anyway: Werkbank works without it.
-            // (not for the selftest: without a running Werkbank it would take the shortcut away from the next one)
+            // (not for the selftest: without a running Werkbank it would take the shortcut away from the next one,
+            // and Windows must not start a throwaway selftest again after a restart)
             if !selftest {
                 let _ = app.global_shortcut().register("super+control+KeyW");
+                restart_after_reboot(app.handle());
             }
             Ok(())
         })
@@ -360,7 +428,8 @@ fn main() {
             pty::write,
             pty::resize,
             pty::kill,
-            pty::memory
+            pty::memory,
+            update_check
         ])
         .run(tauri::generate_context!())
         .expect("error while running werkbank");

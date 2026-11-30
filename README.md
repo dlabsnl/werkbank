@@ -6,7 +6,7 @@ A terminal workspace for Windows, built for running several AI coding agents and
 - **Splits**: divide the window horizontally and vertically, and drag the dividers to resize.
 - A **translucent name bar** on every pane, with split buttons and ×.
 - **Activity dots** show which terminal has new output while you were looking elsewhere.
-- **Continues where you left off**: groups, splits and window size come back, Claude Code panes resume their own conversation, and other terminals show their last screen.
+- **Continues where you left off**: groups, splits and window size come back, Claude Code panes resume their own conversation (also one you switched to inside Claude with `/resume` or `/clear`), and other terminals show their last screen. Every terminal you remove is written to the log (`logs\werkbank.log`) with its title and conversation, so one that is gone after a restart can still be found.
 - **Settings panel** that slides in from the right over the terminals, so you see a change on them right away (Esc or a click next to it closes it), with separate app themes (Graphite, Midnight, Espresso, Forest, Light) and 14 popular terminal color schemes (5 dark, 4 medium, 5 light), interface size, accent color, the five most popular coding fonts (Cascadia Code, JetBrains Mono, Fira Code, Source Code Pro, Consolas), font size (the number next to the slider is drawn at the size the terminals get) and cursor style.
 - **One window**: starting Werkbank again brings the running one to the front.
 - **Frameless window** with its own title bar that follows the theme, and full screen with **F11**.
@@ -32,21 +32,23 @@ Werkbank is Dutch for *workbench*.
 | Move a terminal to another group | Drag it onto that group |
 | Close a terminal from inside | `/exit` in Claude or `exit` in a shell closes it (Ctrl+Z brings it back); in a locked group it stays, stopped |
 | Bring to front when done | Right-click a terminal in the sidebar; it is shown and Werkbank comes forward when it finishes |
+| Remove a terminal | Trash button on its row, or right-click it > Stop and remove (running: click twice; **Ctrl+Z** brings it back), also in a locked group |
 | Show all terminals | The grid button at the top of the sidebar |
 | Move a pane | Drag its title onto the left, right, top or bottom edge of another pane; onto its middle swaps the two |
 | Copy on select | Settings > Terminal: selecting text with the mouse copies it. Claude Code has its own copy on select (`/config` > Copy on select); turn that off if you only want Werkbank's |
 | Resize | Drag the line between panes (hold **Shift** to snap to 25 / 33 / 50 / 67 / 75 %), or the sidebar edge (double-click resets it) |
 | Hide a pane (it keeps running) | **×** in its name bar |
-| Stop and remove a terminal | **×** in the sidebar (click twice while it is running) |
-| Select several terminals | Like Explorer: **Ctrl+click** toggles one, **Shift+click** selects a range, **Ctrl+Shift+click** adds a range, **Ctrl+A** selects all. The bar that appears shows them side by side or stops them all (**Delete** stops them at once; with terminals of a locked group in it press **Delete** twice and those go too; **Ctrl+Z** brings them back); **Esc** clears |
+| Select several terminals | Like Explorer: **Ctrl+click** toggles one, **Shift+click** selects a range, **Ctrl+Shift+click** adds a range, **Ctrl+A** selects all. The bar that appears shows them side by side or stops them all (**Delete** stops them at once, **Ctrl+Z** brings them back); **Esc** clears |
 | Close all terminals of a group | Trash button on the group row (click twice; undo brings them back) |
 | Rename a terminal or group | Double-click its name |
-| Lock a group (its terminals cannot be removed, except by selecting them and pressing Delete twice) | Lock button on the group row |
+| Lock a group (it and its subgroups cannot be removed; you can still remove its terminals, a program ending itself or `werkbank close <name>` cannot) | Lock button on the group row |
 | Get notified | Settings > Notifications: a Windows notification naming the terminal (click it to go there, also when Werkbank was closed meanwhile), a count on the taskbar button, a blinking terminal + taskbar flash when a terminal you are not looking at rings its bell or Claude finishes, and a chime when Werkbank is not in front |
 | Color a group or a terminal | Right-click it in the sidebar (a terminal's own color wins over its group's). The color glows over the whole group and its subgroups; a subgroup with a color of its own keeps the top group's color in its indent |
 | Show / hide the sidebar | Button next to New group, or **Ctrl+Shift+B**; Settings: always, mini (a narrow rail with the terminals' icons) or auto-hide (slides in at the left edge) |
 | Undo the last change | Undo button at the top of the sidebar, or **Ctrl+Z** outside a terminal (30 steps) |
 | Switch | **Ctrl+1…9**; **Ctrl+Tab** works like Alt+Tab: to the terminal you used before, hold Ctrl and press Tab again to go further back (**Ctrl+Shift+Tab**: forward again) |
+| See who needs you | The **Active** section under the groups: first the terminals waiting for you (finished or rang its bell, not seen yet; the longest waiting on top, with how long), then the ones working, then the ones you used last (10 unless you set another number). Click one to show it, right-click for its menu, click the title to fold it. It sits below the groups, above them, or in a bar of its own at the right of the terminals: Settings > General, right-click its title, or drag its title (onto the upper or lower half of the groups, or onto the right half of the window). How many it lists (5, 10, 15, 20 or all): Settings > General or right-click its title. At the left, drag the line above it (below it when it is on top) for its height; at the right, drag the bar's left edge for its width; double-click either for the default. Folded at the right it is a narrow rail with the icons. Waiting needs Flash on (Settings > Notifications) |
+| Go to the one waiting longest | **Ctrl+Shift+Space**; press it again for the next one. With nobody waiting a note says so |
 | Go to a terminal by typing | **Ctrl+Shift+P**: part of its name, its topic, its label or its group, then Enter |
 | Find the conversation where something was said | **Ctrl+Shift+P** and type three characters or more: under the terminals found by name it lists the Claude terminals (asleep ones too) whose conversation mentions it, with the place. It looks at what you and Claude said, not at tool output, in any case |
 | Label a terminal | A program sets it: `werkbank label "#1072"` puts a short label (24 characters) next to the name of the terminal it runs in, e.g. a ticket number; `werkbank label --clear` takes it off. Ctrl+Z leaves labels alone |
@@ -60,7 +62,8 @@ Werkbank is Dutch for *workbench*.
 | Interface size (sidebar, title bar, menus, settings) | **Ctrl+Shift+=** / **Ctrl+Shift+-** / **Ctrl+Shift+0**, or Settings (90–150%) |
 | Full screen | **F11**, or the button in the title bar; **Esc** leaves it when you are not typing in a terminal (there Esc belongs to the program, e.g. to stop Claude). In full screen, move the mouse to the top edge for the title bar |
 | Fold a group | Click its row |
-| Start every terminal when Werkbank starts | Settings > Startup and memory > All terminals (default: only the ones in the window, the rest when you open them) |
+| Open again after a Windows restart | Automatic when Werkbank was open (and ran a minute or more), with Windows Settings > Accounts > Sign-in options > Automatically save my restartable apps on. Not after a crash. Your layout comes back; the screens as they were up to a minute before |
+| Start every terminal when Werkbank starts | Settings > General > When Werkbank starts > All terminals (default: only the ones in the window, the rest when you open them) |
 | See the memory | The sidebar footer shows what Werkbank uses with every program in its terminals (amber: over its budget); hover a terminal for its own share. The chip button next to it opens Settings > Memory: every terminal by what it uses, with Sleep now. Task Manager lists those programs separately, not under Werkbank |
 | Free memory | A Claude terminal out of view that waits for you falls asleep: its program (with its MCP servers) stops, and showing the terminal continues the conversation. That happens after an hour of waiting, or sooner (after 10 minutes) when Werkbank uses more than its budget (default 25% of the computer's memory): the one that waited longest first. Text typed but not sent, a command still running in it, or Keep awake (right-click it) keep a terminal awake. Asleep terminals stay asleep when Werkbank restarts. Settings > Memory sets the time and the budget; right-click a terminal or group to put it to sleep now |
 | Copy / paste | **Ctrl+C** with a selection / **Ctrl+V**, or right-click: pastes, or copies a selection (like Windows Terminal); a program that reads the mouse, like Claude Code, gets the right-click and pastes itself |
@@ -112,8 +115,8 @@ still shows "done" right after `send`; that does not count).
   giving an older answer. On other terminals it prints the last 40 lines of the screen.
 - Look at the exit code of `wait` before you `read`: after 4 the prompt may never have arrived, and the last answer
   in the conversation then belongs to the prompt before it.
-- `read` and `search` follow the conversation saved under the terminal's id. A conversation Claude Code continues
-  in a new file (after `/clear`) is not followed.
+- `read` and `search` follow the conversation the terminal is in, also after `/resume` or `/clear` inside Claude
+  (seen within 10 seconds).
 - Claude Code stops a command of its own after two minutes unless it is given a longer timeout, and `wait` waits
   ten: a Claude that waits for another one passes a timeout to its tool, or repeats shorter waits
   (`werkbank wait X --timeout 100` until it is not 1).
@@ -197,7 +200,14 @@ Everything lives in `%APPDATA%\nl.dlabs.werkbank\`:
 
 Copy `werkbank.exe` anywhere and run it. It needs WebView2, which comes with Windows 11.
 
-**Updating:** Windows lets you rename a running exe, so rename the current one to `werkbank.old.exe`, put the new
+**Updating:** Werkbank does it itself. A minute after it starts and every 6 hours it asks GitHub
+(`api.github.com`) for the latest release of `dlabsnl/werkbank`. A newer one is downloaded with Windows' own `curl.exe`,
+checked against the release key built into Werkbank (a [minisign](https://jedisct1.github.io/minisign/) signature for
+exactly that version), and put in place of the running exe: that one becomes `werkbank.old.exe`. Werkbank never
+restarts by itself; the new version starts the next time you open it. Settings > About shows how the last check went
+and turns it off; the log notes every update. The folder of the exe must be yours to write (not Program Files).
+
+By hand: Windows lets you rename a running exe, so rename the current one to `werkbank.old.exe`, put the new
 `werkbank.exe` in its place and restart Werkbank when it suits you. Your groups, splits and settings stay (they are in
 `%APPDATA%`), Claude panes resume their conversation and the programs in the terminals stop with the old Werkbank.
 
@@ -216,7 +226,7 @@ docker run --rm -v "$PWD":/src -v werkbank-cargo:/usr/local/cargo/registry -v we
 
 `build.sh` stops at the first failing check: the UI unit tests (`node ui/*.test.js`), `tsc` in strict mode over the UI
 scripts, ESLint (including undefined names), `cargo fmt --check`, clippy with warnings as errors, and the native Rust
-tests (also those of `transcript.rs`, through the small package in `src-tauri/native-tests`). It also builds `werkbank-tests.exe` with the Rust tests that need Windows. On Windows, run that and
+tests (also those of `transcript.rs` and `update.rs`, through the small package in `src-tauri/native-tests`). It also builds `werkbank-tests.exe` with the Rust tests that need Windows. On Windows, run that and
 `werkbank.exe --selftest` before using a new build; both exit 0 when everything passed. How the code is organized and
 the rules for changing it are in [CLAUDE.md](CLAUDE.md).
 
