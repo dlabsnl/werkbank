@@ -1,6 +1,6 @@
 [package]
 name = "werkbank"
-version = "1.2.0"
+version = "1.2.1"
 edition = "2021"
 description = "Terminal workspace for Windows: grouped terminals, splits, resumable AI coding sessions"
 license = "MIT"
