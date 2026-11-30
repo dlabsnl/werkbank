@@ -1,6 +1,8 @@
 # Dependency updates, D-Labs standard (d-labsit/.github templates/dependabot.yml,
-# Vikunja #981): monthly, minor + patch grouped per ecosystem, every major its
-# own PR, 7-day cooldown. Security updates come straight away.
+# Vikunja #981): weekly on Wednesday, minor + patch grouped per ecosystem, every
+# major its own PR, 7-day cooldown. Security updates come straight away.
+# This repo gets one commit per version, so these PRs are a signal: the update is
+# made in the development repo and arrives here with the next version.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -12,6 +14,20 @@ updates:
       default-days: 7
     groups:
       npm-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: weekly
+      day: wednesday
+    cooldown:
+      default-days: 7
+    groups:
+      cargo-minor-patch:
         patterns: ["*"]
         update-types: [minor, patch]
     commit-message:
