@@ -36,6 +36,7 @@ listen('before-quit', async () => {
   // the away command is started as a program: only a command line and whole minutes from layout.json
   if (typeof L.awayCommand !== 'string') delete L.awayCommand;
   L.awayAfter = awayMinutes(L.awayAfter);
+  if (!Array.isArray(L.recent) || !L.recent.every((x) => typeof x === 'string')) L.recent = [];
   L.fontSize ??= 14;
   if (!FONTS.includes(L.fontFamily)) L.fontFamily = 'Cascadia Code';
   L.cursorStyle ??= 'block';
@@ -44,12 +45,13 @@ listen('before-quit', async () => {
   if (!THEMES[L.theme]) L.theme = 'GitHub Dark';
   if (L.uiZoom === undefined || !ZOOMS.includes(L.uiZoom)) L.uiZoom = 100;
   setSideWidth(L.sideWidth ?? SIDE.default);
+  setRightWidth(L.rightWidth ?? RIGHT.default);
   await Promise.all([applySettings(), loadProgramIcons()]);
   if (!L.groups.length) L.groups.push({ id: uid(), name: 'General', collapsed: false, sessions: [] });
   renderView();
   // Claude terminals without a kept title (asleep since before titles were kept) get theirs from the conversation
   for (const s of allSessions().filter((x) => !x.title && !x.custom && x.resumable && isClaude(profileOf(x)))) {
-    invoke('conversation_title', { id: s.id }).then((t) => {
+    invoke('conversation_title', { id: convOf(s) }).then((t) => {
       if (!t || s.title) return;
       s.title = t;
       save();
@@ -65,6 +67,9 @@ listen('before-quit', async () => {
   invoke('prune_screens', { keep: allSessions().map((s) => s.id) }).catch((e) => log('could not prune screens:', e));
   updateUndo();
   log(`started ${APP.version}, ${allSessions().length} terminals in ${L.groups.length} groups, ${allSessions().filter((s) => s.asleep).length} asleep`);
+  // a newer release: a minute after the start, then every 6 hours (settings.js, update.rs)
+  setTimeout(() => checkUpdate().catch(console.error), 60000);
+  setInterval(() => checkUpdate().catch(console.error), 6 * 3600000);
   // `werkbank --selftest` (main.rs): the checks in selftest.js, which is only loaded then
   if (await invoke('selftest_exe')) document.body.append(Object.assign(document.createElement('script'), { src: 'selftest.js' }));
 })();

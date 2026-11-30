@@ -6,6 +6,19 @@
 
 use serde_json::Value;
 
+/// The conversation a running Claude Code is in now, from its `<config>\sessions\<pid>.json` (`{"pid":…,
+/// "sessionId":…}`): after /resume or /clear inside it that is another one than it was started with. None when the
+/// file is not about this process or the id is not a plain session id (it ends up in a file name and a command line).
+pub fn live_session(text: &str, pid: u32) -> Option<String> {
+    let v: Value = serde_json::from_str(text).ok()?;
+    if v.get("pid")?.as_u64()? != u64::from(pid) {
+        return None;
+    }
+    let id = v.get("sessionId")?.as_str()?;
+    (!id.is_empty() && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-'))
+        .then(|| id.to_string())
+}
+
 /// The topic of a conversation: the last name given with /rename, else the last title Claude made up.
 pub fn title(text: &str) -> Option<String> {
     let (mut ai, mut custom) = (None, None);
@@ -148,6 +161,19 @@ fn snippet(said: &str, needle: &str) -> Option<String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn live_session_only_of_its_own_process() {
+        let f = r#"{"pid":31156,"sessionId":"da3ac66a-77e9-4a5f-9352-8eac1b3f0cd1","cwd":"C:\\x","status":"idle"}"#;
+        assert_eq!(
+            live_session(f, 31156).as_deref(),
+            Some("da3ac66a-77e9-4a5f-9352-8eac1b3f0cd1")
+        );
+        assert_eq!(live_session(f, 1), None);
+        assert_eq!(live_session(r#"{"pid":1,"sessionId":"..\\x"}"#, 1), None);
+        assert_eq!(live_session(r#"{"pid":1,"sessionId":""}"#, 1), None);
+        assert_eq!(live_session("not json", 1), None);
+    }
 
     #[test]
     fn title_from_transcript() {

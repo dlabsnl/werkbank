@@ -230,14 +230,25 @@ pub fn spawn(
     Ok(())
 }
 
-/// Where Claude Code keeps its conversations: `<config>\projects`, config = CLAUDE_CONFIG_DIR or %USERPROFILE%\.claude.
-fn claude_projects() -> Option<std::path::PathBuf> {
+/// Claude Code's own folder: CLAUDE_CONFIG_DIR or %USERPROFILE%\.claude.
+fn claude_dir() -> Option<std::path::PathBuf> {
     std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(std::path::PathBuf::from)
         .or_else(|| {
             std::env::var_os("USERPROFILE").map(|h| std::path::Path::new(&h).join(".claude"))
         })
-        .map(|r| r.join("projects"))
+}
+
+/// Where Claude Code keeps its conversations: `<config>\projects`.
+fn claude_projects() -> Option<std::path::PathBuf> {
+    claude_dir().map(|r| r.join("projects"))
+}
+
+/// The conversation the Claude Code with this process id is in now (`<config>\sessions\<pid>.json`, which Claude
+/// keeps up to date, also after /resume or /clear inside it). None for any other program.
+fn live_conversation(pid: u32) -> Option<String> {
+    let f = claude_dir()?.join("sessions").join(format!("{pid}.json"));
+    transcript::live_session(&std::fs::read_to_string(f).ok()?, pid)
 }
 
 /// Whether Claude Code saved a conversation under this id (`<projects>\<folder>\<id>.jsonl`). Claude only saves one
@@ -364,7 +375,10 @@ pub fn memory(ptys: State<Ptys>) -> serde_json::Value {
     let terminals: serde_json::Map<String, serde_json::Value> = ids
         .into_iter()
         .zip(trees.iter().skip(1))
-        .map(|((id, _), t)| (id, serde_json::json!({ "bytes": t.bytes, "busy": t.busy })))
+        .map(|((id, pid), t)| {
+            let conversation = live_conversation(pid);
+            (id, serde_json::json!({ "bytes": t.bytes, "busy": t.busy, "conversation": conversation }))
+        })
         .collect();
     serde_json::json!({
         "total": trees.first().map_or(0, |t| t.bytes),

@@ -39,7 +39,18 @@ function sleep(s, why) {
   save();
 }
 
-// Every 10 s: measure, put to sleep what the timer or the budget picks, and show the figures.
+// /resume or /clear inside Claude goes on in another conversation than the one Werkbank started: a restart or a wake-up
+// continues that one, not the old one (or an empty one when the terminal's own id never got a conversation).
+// shortcut: seen within 10 s (the tick); a switch right before Werkbank closes is missed, read it on quit if that bites.
+/** @param {Session} s @param {string} c */
+function follow(s, c) {
+  log(`${s.name}: now in conversation ${c}`);
+  if (c === s.id) delete s.conv; else s.conv = c;
+  s.resumable = true;
+  save();
+}
+
+// Every 10 s: measure, follow the conversations, put to sleep what the timer or the budget picks, and show the figures.
 async function tickMemory() {
   const m = await invoke('memory'), shown = visible();
   memNow.total = m.total;
@@ -48,6 +59,8 @@ async function tickMemory() {
     r.mem = m.terminals[id]?.bytes;
     r.busy = !!m.terminals[id]?.busy;
     if (shown.includes(id)) r.seenAt = Date.now();
+    const c = m.terminals[id]?.conversation, f = findSession(id);
+    if (c && f && r.running && c !== convOf(f.s)) follow(f.s, c);
   }
   // undo puts back the flags of its snapshot: one that runs is awake
   for (const s of allSessions()) if (s.asleep && rt.get(s.id)?.running) s.asleep = undefined;
@@ -73,8 +86,11 @@ function showMemory() {
     const s = row instanceof HTMLElement && row.dataset.s ? findSession(row.dataset.s)?.s : undefined;
     if (s) row.setAttribute('title', rowTitle(s));
   }
+  renderActive();
   const list = pageEl.hidden ? null : pageEl.querySelector('#mem-list');
-  if (list) list.innerHTML = memoryList();
+  if (!list) return;
+  list.innerHTML = memoryList();
+  if (findEl.value) showSettingsPage(); // the find box keeps filtering the new rows
 }
 tickMemory().catch(console.error);
 setInterval(() => tickMemory().catch(console.error), 10000);

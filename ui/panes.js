@@ -141,7 +141,8 @@ function settleView(before) {
   if (!pageEl.hidden) return;
   /** @param {Element | null} e */
   const outsideTerminals = (e) => !!e && e !== document.body && !e.closest('.xterm');
-  if (outsideTerminals(document.activeElement)) return;
+  // a field keeps the keyboard, unless it went out of sight with its panel (the find box of a closed Settings)
+  if (outsideTerminals(document.activeElement) && document.activeElement?.checkVisibility()) return;
   if (outsideTerminals(before) && before instanceof HTMLElement && before.isConnected && before.offsetParent) return before.focus();
   if (L.active) rt.get(L.active)?.term.focus();
 }
@@ -219,18 +220,16 @@ function splitActive(dir) {
 
 // Ctrl+Tab works like Alt+Tab: to the terminal used before this one; more Tabs while Ctrl is held go further back
 // (Shift+Tab: one step forward again), and letting go of Ctrl makes the one you ended on the most recent.
-// shortcut: the order lives in memory only, after a restart it starts from the sidebar order.
-/** @type {string[]} */
-let recent = []; // terminal ids, most recently active first
 /** @type {{ order: string[], i: number } | null} */
 let walk = null;
 function noteActive() {
-  if (!walk && L.active && recent[0] !== L.active) recent = [L.active, ...recent.filter((x) => x !== L.active)];
+  const recent = L.recent ?? [];
+  if (!walk && L.active && recent[0] !== L.active) L.recent = [L.active, ...recent.filter((x) => x !== L.active)].slice(0, 50);
 }
 /** @param {number} step 1 = further back, -1 = forward again */
 function cycle(step) {
   if (!walk) {
-    const ids = allSessions().map((s) => s.id), order = [...recent.filter((x) => ids.includes(x)), ...ids.filter((x) => !recent.includes(x))];
+    const recent = L.recent ?? [], ids = allSessions().map((s) => s.id), order = [...recent.filter((x) => ids.includes(x)), ...ids.filter((x) => !recent.includes(x))];
     walk = { order: L.active ? [L.active, ...order.filter((x) => x !== L.active)] : order, i: 0 };
   }
   const n = walk.order.length;

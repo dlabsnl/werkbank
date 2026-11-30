@@ -12,6 +12,7 @@ const about = [
   { name: 'Tauri', version: crate('tauri'), license: 'MIT / Apache-2.0' },
   { name: 'tauri-plugin-window-state', version: crate('tauri-plugin-window-state'), license: 'MIT / Apache-2.0' },
   { name: 'portable-pty', version: crate('portable-pty'), license: 'MIT' },
+  { name: 'minisign-verify', version: crate('minisign-verify'), license: 'MIT' },
   { name: 'xterm.js', version: npm('@xterm/xterm'), license: 'MIT' },
   { name: 'xterm.js fit addon', version: npm('@xterm/addon-fit'), license: 'MIT' },
   { name: 'xterm.js serialize addon', version: npm('@xterm/addon-serialize'), license: 'MIT' },

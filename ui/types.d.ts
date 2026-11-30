@@ -29,6 +29,9 @@ interface Session {
   title?: string;
   /** its program has a conversation of its own to resume */
   resumable?: boolean;
+  /** the conversation it is in when that is not the one it was started with (/resume or /clear inside Claude): resumed
+   * instead of `id` (memory.js) */
+  conv?: string;
   /** bring Werkbank to the front when it is done */
   front?: boolean;
   /** asleep: its program was stopped to free memory and continues its conversation when shown (memory.js) */
@@ -98,6 +101,20 @@ interface Layout {
   awayCommand?: string;
   /** minutes a terminal waits unseen, and the PC gets no input, before the away command runs; unset = 10 */
   awayAfter?: number;
+  /** terminal ids, most recently active first (Ctrl+Tab, the Active section); at most 50 */
+  recent?: string[];
+  /** the Active section of the sidebar is folded */
+  activeFolded?: boolean;
+  /** where the Active section is: above or below the groups, or in its own bar at the right; unset = below */
+  activePlace?: 'top' | 'bottom' | 'right';
+  /** how many terminals the Active section lists; 0 = all, unset = 10 */
+  activeMax?: number;
+  /** height of the Active section at the left in CSS px (dragged); unset = its own height, at most 45% */
+  activeHeight?: number;
+  /** width of the right bar in px (dragged); unset = 260 */
+  rightWidth?: number;
+  /** look for a newer release and get it ready for the next start (update.rs); unset = on */
+  autoUpdate?: boolean;
 }
 
 /** Work `werkbank send` gave a terminal, for `werkbank wait` (handoff.js): while it is there, "done" only counts after this work. */
@@ -189,6 +206,7 @@ interface Commands {
   open_log: [undefined, void];
   selftest_exe: [undefined, string | null];
   selftest_done: [{ report: string; passed: boolean }, void];
+  update_check: [undefined, string | null];
   to_front: [undefined, void];
   program_icon: [{ program: string }, [number, number, number[]] | null];
   icon_file: [{ path: string }, number[] | null];
@@ -212,7 +230,7 @@ interface Commands {
   write: [{ id: string; data: string }, void];
   resize: [{ id: string; cols: number; rows: number }, void];
   kill: [{ id: string }, void];
-  memory: [undefined, { total: number; ram: number; terminals: Record<string, { bytes: number; busy: boolean }> }];
+  memory: [undefined, { total: number; ram: number; terminals: Record<string, { bytes: number; busy: boolean; conversation: string | null }> }];
 }
 
 /** Events from Rust (app.emit) and their payloads. */

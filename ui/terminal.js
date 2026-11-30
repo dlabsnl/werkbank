@@ -165,17 +165,18 @@ async function start(s) {
   r.resuming = !!(p.resume && s.resumable);
   // A Claude that never got its first prompt saved no conversation, and --resume would fail on every start
   // ("No conversation found"): such a terminal starts fresh under the same id instead.
-  if (r.resuming && isClaude(p) && !(await invoke('has_conversation', { id: s.id }).catch(() => true))) {
-    log(`${s.name}: no saved conversation, starting it fresh`);
+  if (r.resuming && isClaude(p) && !(await invoke('has_conversation', { id: convOf(s) }).catch(() => true))) {
+    log(`${s.name}: no saved conversation${s.conv ? ` ${s.conv}` : ''}, starting it fresh`);
     r.resuming = s.resumable = false;
     delete s.title;
+    delete s.conv;
     save();
   }
   // a resumed Claude conversation waits for you, so it shows the check from the start; anything else only after work
   r.working = r.resuming && isClaude(p) ? false : undefined;
   r.idleSince = Date.now();
   r.startedAt = Date.now();
-  const args = ((r.resuming ? p.resume : p.new) ?? []).map((a) => a.replaceAll('{id}', s.id));
+  const args = ((r.resuming ? p.resume : p.new) ?? []).map((a) => a.replaceAll('{id}', r.resuming ? convOf(s) : s.id));
   /** @type {NonNullable<Runtime["run"]>} */
   const run = {};
   r.run = run;
@@ -232,6 +233,7 @@ function onExit(id, code) {
     log(`${f.s.name}: starting it without resume`);
     f.s.resumable = false;
     delete f.s.title;
+    delete f.s.conv;
     save();
     return start(f.s);
   }
@@ -260,6 +262,9 @@ function onExit(id, code) {
 // disk so undo can bring it back; prune_screens clears leftovers at startup.
 /** @param {string} id */
 function drop(id) {
+  // in the log, so a terminal that is gone after a restart (undo does not reach back past it) can be found again
+  const f = findSession(id);
+  if (f) log(`removed ${f.s.name} from ${f.g.name}${f.s.title ? ` (${f.s.title})` : ''}${profileOf(f.s)?.resume && f.s.resumable ? `, conversation ${convOf(f.s)}` : ''}`);
   invoke('kill', { id }).catch(() => {});
   const r = rt.get(id);
   if (r) { r.term.dispose(); r.pane.remove(); rt.delete(id); }
@@ -276,9 +281,11 @@ function dropFromGroups(ids) {
   }
 }
 /** @param {string} id */
+// Also in a locked group: a lock keeps the groups, you may remove their terminals (a program ending itself and
+// `werkbank close <name>` may not: onExit above, api.js).
 function removeSession(id) {
   const f = findSession(id);
-  if (!f || isLocked(L.groups, f.g)) return;
+  if (!f) return;
   checkpoint(`remove ${f.s.name}`);
   dropFromGroups([id]);
   renderView();
@@ -287,7 +294,7 @@ function removeSession(id) {
 // Stop and remove every terminal of a group in one go (one undo step brings them all back).
 /** @param {Group} g */
 function closeGroup(g) {
-  const gs = subtree(L.groups, g).filter((x) => !isLocked(L.groups, x) && x.sessions.length); // its subgroups too
+  const gs = subtree(L.groups, g).filter((x) => x.sessions.length); // its subgroups too, also locked ones
   if (!gs.length) return;
   checkpoint(`close all in ${g.name}`);
   for (const x of gs) {

@@ -14,6 +14,17 @@ const sideGutter = $('#side-gutter');
 sideGutter.ondblclick = () => { setSideWidth(SIDE.default); save(); };
 sideGutter.onmousedown = (e) => drag(e, 'row', (/** @type {MouseEvent} */ ev) => setSideWidth(ev.clientX));
 
+// The right bar (the Active section at the right) the same way, from its left edge.
+const RIGHT = { min: 180, max: 560, default: 260 };
+/** @param {number} w */
+function setRightWidth(w) {
+  L.rightWidth = Math.round(Math.min(RIGHT.max, Math.max(RIGHT.min, w)));
+  document.documentElement.style.setProperty('--right-w', `${L.rightWidth}px`);
+}
+const rightGutter = $('#right-gutter');
+rightGutter.ondblclick = () => { setRightWidth(RIGHT.default); save(); };
+rightGutter.onmousedown = (e) => drag(e, 'row', (/** @type {MouseEvent} */ ev) => setRightWidth(innerWidth - ev.clientX));
+
 // Frameless window: own title bar buttons; F11 or the sidebar button toggles full screen (title bar hidden).
 const win = window.__TAURI__.window.getCurrentWindow();
 async function syncChrome() {

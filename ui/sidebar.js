@@ -12,7 +12,7 @@ function confirmed(key) {
 }
 
 // Multi-select in the sidebar (Ctrl/Shift+click, like Explorer): show the selected terminals together, or stop them.
-// Lives in memory only; terminals in locked groups are never stopped.
+// Lives in memory only.
 /** @type {Set<string>} */
 const selected = new Set();
 /** @param {string} id */
@@ -25,28 +25,27 @@ function toggleSelect(id) {
 function clearSelection() {
   if (!selected.size) return false;
   selected.clear();
-  if (armed === 'sel' || armed === 'del') armed = null;
+  if (armed === 'sel') armed = null;
   renderSide();
   return true;
 }
-// The button asks twice and keeps terminals in locked groups. The Delete key stops them at once, like deleting in
-// Explorer (Ctrl+Z brings them back); with terminals of a locked group in the selection it asks twice (Delete, Delete
-// within 3 s) and then stops those too.
+// The button asks twice, the Delete key stops them at once, like deleting in Explorer (Ctrl+Z brings them back).
+// Also in a locked group: the lock keeps the groups, not their terminals.
 /** @param {string[]} ids */
 function stopSelected(ids) {
   checkpoint(`close ${ids.length} selected`);
   dropFromGroups(ids);
-  for (const id of ids) selected.delete(id); // locked ones the button kept stay selected
+  selected.clear();
   renderView();
 }
-const lockedSel = () => [...selected].filter((id) => { const f = findSession(id); return f && isLocked(L.groups, f.g); });
+const selectedIds = () => [...selected].filter((id) => findSession(id));
 function closeSelected() {
-  const kept = lockedSel(), ids = [...selected].filter((id) => findSession(id) && !kept.includes(id));
-  if (ids.length && confirmed('sel')) stopSelected(ids); // all in locked groups: nothing to stop
+  const ids = selectedIds();
+  if (ids.length && confirmed('sel')) stopSelected(ids);
 }
 function deleteSelected() {
-  const ids = [...selected].filter((id) => findSession(id));
-  if (ids.length && (!lockedSel().length || confirmed('del'))) stopSelected(ids);
+  const ids = selectedIds();
+  if (ids.length) stopSelected(ids);
 }
 
 function showSelected() {
@@ -60,13 +59,10 @@ function renderSelbar() {
   for (const id of [...selected]) if (!findSession(id)) selected.delete(id);
   bar.hidden = !selected.size;
   if (!selected.size) return;
-  const sure = armed === 'sel', locked = lockedSel().length, again = armed === 'del';
-  const stop = locked === selected.size
-    ? `<button disabled title="These terminals are in a locked group: press Delete twice to stop them anyway">${icon('lock', 14)}</button>`
-    : `<button data-sel="close" class="${sure ? 'armed' : ''}" title="${sure ? 'Click again to stop them' : 'Stop and remove them (Delete · Ctrl+Z undoes)'}${locked ? ` · ${locked} in a locked group are kept (Delete twice stops them too)` : ''}">${icon('trash', 14)}</button>`;
-  bar.innerHTML = `<span${again ? ' class="armed"' : ''}>${again ? `Delete again: also stops ${locked} locked` : `${selected.size} selected${locked ? ` · ${locked} locked` : ''}`}</span>
+  const sure = armed === 'sel';
+  bar.innerHTML = `<span>${selected.size} selected</span>
     <button data-sel="show" title="Show them side by side">${icon('grid', 14)}</button>
-    ${stop}
+    <button data-sel="close" class="${sure ? 'armed' : ''}" title="${sure ? 'Click again to stop them' : 'Stop and remove them (Delete · Ctrl+Z undoes)'}">${icon('trash', 14)}</button>
     <button data-sel="clear" title="Clear selection (Esc)">${icon('x', 14)}</button>`;
 }
 $('#selbar').addEventListener('click', (e) => {
@@ -126,14 +122,14 @@ function renderSide() {
     <div class="group${g.collapsed && foldable(g) ? ' collapsed' : ''}${joined}${own}" data-g="${g.id}" style="--d:${depth}${color ? `;--gc:${color}` : ''}${band ? `;--tc:${band}` : ''}">
       <div class="ghead${foldable(g) ? ' has' : ''}${all.some((s) => rt.get(s.id)?.attn) ? ' attn' : ''}" title="${esc(groupPath(L.groups, g))}${g.profile || g.cwd ? ` · new terminals: ${esc(groupProfile(g).name)}${g.cwd ? ` in ${esc(g.cwd)}` : ''}` : ''}">
         <span class="caret">${foldable(g) ? icon('chevron', 14) : ''}</span>${g.color ? `<i class="gdot" style="background:${g.color}"></i>` : ''}<span class="gname">${esc(g.name)}</span><span class="ginit">${esc((g.name.trim()[0] ?? '?').toUpperCase())}</span>
-        ${g.locked ? `<span class="glock" title="Locked: this group, its subgroups and their terminals cannot be removed">${icon('lock', 13)}</span>` : ''}
+        ${g.locked ? `<span class="glock" title="Locked: this group and its subgroups cannot be removed; their terminals can">${icon('lock', 13)}</span>` : ''}
         <span class="count">${all.length || ''}</span>
         <span class="gacts">
-          <button data-act="lock" class="${g.locked ? 'on' : ''}" title="${g.locked ? 'Locked: click to unlock' : 'Lock group: it, its subgroups and their terminals cannot be removed'}">${icon(g.locked ? 'lock' : 'unlock', 14)}</button>
+          <button data-act="lock" class="${g.locked ? 'on' : ''}" title="${g.locked ? 'Locked: click to unlock' : 'Lock group: it and its subgroups cannot be removed (their terminals can)'}">${icon(g.locked ? 'lock' : 'unlock', 14)}</button>
           <button data-act="tile" title="Show the whole group">${icon('grid', 14)}</button>
           <button data-act="add" title="New terminal · right-click: choose">${icon('plus', 14)}</button>
           <button data-act="subgroup" title="New group inside this group">${icon('folderPlus', 14)}</button>
-          ${below.some((x) => x.sessions.length && !isLocked(L.groups, x)) ? `<button data-act="closeall" class="${armed === `g:${g.id}` ? 'armed' : ''}" title="${armed === `g:${g.id}` ? 'Click again to stop all its terminals' : 'Close all terminals in this group'}">${icon('trash', 14)}</button>` : ''}
+          ${all.length ? `<button data-act="closeall" class="${armed === `g:${g.id}` ? 'armed' : ''}" title="${armed === `g:${g.id}` ? 'Click again to stop all its terminals' : 'Close all terminals in this group'}">${icon('trash', 14)}</button>` : ''}
           ${below.length > 1 || all.length || locked ? '' : `<button data-act="delgroup" title="Delete empty group">${icon('trash', 14)}</button>`}
         </span>
       </div>
@@ -143,12 +139,169 @@ function renderSide() {
         const confirm = armed === s.id;
         return `<div class="sess ${st}${inView.includes(s.id) ? ' visible' : ''}${s.id === L.active ? ' active' : ''}${confirm ? ' confirm' : ''}${selected.has(s.id) ? ' selected' : ''}" data-s="${s.id}" title="${rowTitle(s)}"${s.color ? ` style="--sc:${s.color}"` : ''}>
           ${dotHtml(st)}${progIcon(s.profile, 15)}<span class="sname">${esc(label(s))}</span>${tagHtml(s)}${s.front ? `<span class="sfront" title="Comes to the front when done">${icon('bell', 12)}</span>` : ''}
-          ${locked ? '' : `<button data-act="close" class="${confirm ? 'armed' : ''}" title="${confirm ? 'Click again to stop' : 'Stop and remove terminal'}">${icon('trash', 14)}</button>`}</div>`;
+          <button data-act="close" class="${confirm ? 'armed' : ''}" title="${confirm ? 'Click again to stop' : 'Stop and remove terminal'}">${icon('trash', 14)}</button></div>`;
       }).join('')}</div>
     </div>`;
   }).join('');
   renderSelbar();
   updateBadge();
+  renderActive();
+}
+
+// The Active section under the groups: who waits for you (the longest waiting on top), who is working, then what you
+// used last (activeOrder in active.js). Its own element, not in #groups: the selection and dragging go by those rows.
+const activeEl = $('#active'), rightEl = $('#rightbar');
+const ACTIVE_MAX = 10;
+/** @type {[number, string][]} how many it lists (0 = all), in its menu and Settings */
+const ACTIVE_COUNTS = [[5, '5'], [10, '10'], [15, '15'], [20, '20'], [0, 'All']];
+/** @param {number} [max] how many; unset = as set (Settings, its menu) */
+function activeList(max = (L.activeMax ?? ACTIVE_MAX) || Infinity) {
+  const terms = allSessions().map((s) => {
+    const r = rt.get(s.id);
+    return { id: s.id, waiting: !!r?.attn, attnAt: r?.attnAt, working: !!r?.working, asleep: asleep(s) };
+  });
+  return activeOrder(terms, L.recent ?? [], max);
+}
+/** @param {number} ms */
+const waitedFor = (ms) => (ms < 60000 ? 'now' : ms < 3600000 ? `${Math.floor(ms / 60000)} min` : `${Math.floor(ms / 3600000)} h`);
+function renderActive() {
+  const ids = activeList(), inView = visible(), now = Date.now();
+  const place = L.activePlace ?? 'bottom', right = place === 'right';
+  // the right bar stays while it is chosen, also when empty: coming and going would resize the terminals each time
+  const folded = !!L.activeFolded, rail = right && folded; // folded at the right: a narrow rail with the icons
+  rightEl.hidden = !right;
+  rightEl.classList.toggle('rail', rail);
+  $('#right-gutter').hidden = !right || rail;
+  // a height dragged at the left; at the right it fills the bar
+  const sized = !right && !folded && !!L.activeHeight;
+  activeEl.style.height = sized ? `${L.activeHeight}px` : '';
+  activeEl.style.maxHeight = sized ? 'none' : '';
+  if (right) { if (activeEl.parentElement !== rightEl) rightEl.append(activeEl); }
+  else if (place === 'top' ? activeEl.nextElementSibling !== groupsEl : activeEl.previousElementSibling !== groupsEl) {
+    if (place === 'top') groupsEl.before(activeEl);
+    else groupsEl.after(activeEl);
+  }
+  activeEl.classList.toggle('top', place === 'top');
+  activeEl.hidden = !ids.length && !right;
+  if (activeEl.hidden) return;
+  const waiting = ids.filter((id) => rt.get(id)?.attn).length;
+  activeEl.classList.toggle('collapsed', folded);
+  const grip = right || folded ? '' : `<div class="agrip${place === 'top' ? ' end' : ''}" title="Drag to resize · double-click: back to its own height"></div>`;
+  activeEl.innerHTML = (place === 'top' ? '' : grip) + `<div class="ahead" title="Waiting for you (longest first), working, then used last · next one waiting for you: Ctrl+Shift+Space · click to fold · drag it above or below the groups, or to the right half of the window for a bar of its own · right-click: how many, where">
+    <span class="caret">${icon('chevron', 14)}</span><span class="alabel">Active</span>${waiting ? `<span class="acount" title="${waiting} waiting for you">${waiting}</span>` : ''}</div>`
+    + (folded && !rail ? '' : !ids.length ? '<p class="ahint">Nobody is waiting for you, nothing is working</p>' : ids.map((id) => {
+      const f = findSession(id);
+      if (!f) return '';
+      const { s, g } = f, r = rt.get(id), st = dotState(s, r);
+      const color = s.color ?? [g, ...ancestors(L.groups, g)].find((x) => x.color)?.color;
+      const wait = r?.attn && r.attnAt ? `${waitedFor(now - r.attnAt)} · ` : '';
+      return `<div class="sess ${st}${inView.includes(id) ? ' visible' : ''}${id === L.active ? ' active' : ''}" data-s="${id}" title="${rowTitle(s)} · ${esc(groupPath(L.groups, g))}"${color ? ` style="--sc:${color}"` : ''}>
+        ${dotHtml(st)}${progIcon(s.profile, 15)}<span class="sname">${esc(label(s))}</span>${tagHtml(s)}<small class="agrp">${wait}${esc(g.name)}</small></div>`;
+    }).join('')) + (place === 'top' ? grip : '');
+}
+// Right-click on its title or empty space: how many, where, fold, back to the default size.
+/** @param {MenuAt} at */
+function openActiveMenu(at) {
+  const place = L.activePlace ?? 'bottom', right = place === 'right';
+  /** @param {string} key @param {string} title @param {[string | number, string][]} opts @param {string | number} cur */
+  const seg = (key, title, opts, cur) => `<div class="mcount"><span>${title}</span>${opts.map(([v, l]) => `<button data-${key}="${v}" class="${v === cur ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const sized = right ? (L.rightWidth ?? RIGHT.default) !== RIGHT.default : !!L.activeHeight;
+  menuEl.innerHTML = seg('n', 'Show', ACTIVE_COUNTS, L.activeMax ?? ACTIVE_MAX)
+    + seg('p', 'Place', ACTIVE_PLACES, place)
+    + menuSep
+    + menuItem('fold', icon('chevron'), L.activeFolded ? (right ? 'Widen' : 'Unfold') : (right ? 'Narrow to icons' : 'Fold'), { hint: 'Or click its title' })
+    + menuItem('size', icon('undo'), right ? 'Default width' : 'Default height', { off: !sized, hint: right ? 'Or double-click its left edge' : 'Or double-click the line above it' });
+  showMenu(at.x, at.y);
+  menuEl.onclick = (e) => {
+    const b = /** @type {Element} */ (e.target).closest('button');
+    if (!(b instanceof HTMLElement)) return;
+    if (b.dataset.n !== undefined || b.dataset.p) { // a choice: the menu stays open, like the count in the + menu
+      if (b.dataset.n !== undefined) L.activeMax = Number(b.dataset.n);
+      else L.activePlace = /** @type {Layout['activePlace']} */ (b.dataset.p);
+      for (const x of b.parentElement?.querySelectorAll('button') ?? []) x.classList.toggle('on', x === b);
+      renderActive();
+      return save();
+    }
+    menuEl.hidden = true;
+    if (b.dataset.a === 'fold') L.activeFolded = !L.activeFolded;
+    else if (b.dataset.a === 'size') { if (right) setRightWidth(RIGHT.default); else delete L.activeHeight; }
+    else return;
+    renderActive();
+    save();
+  };
+}
+activeEl.addEventListener('click', (e) => {
+  if (dragged) return;
+  if (closestEl(e.target, '.ahead')) {
+    L.activeFolded = !L.activeFolded;
+    renderActive();
+    return save();
+  }
+  const id = closestEl(e.target, '.sess')?.dataset.s;
+  if (id && findSession(id)) reveal(id);
+});
+// Dragging its title: onto the right half of the window gives it a bar of its own at the right; on the left half it
+// goes above the groups (upper half of them) or below them.
+activeEl.addEventListener('mousedown', (e) => {
+  if (e.button !== 0 || !closestEl(e.target, '.ahead')) return;
+  let moving = false;
+  const app = $('#app');
+  /** @param {MouseEvent} ev @returns {NonNullable<Layout['activePlace']>} */
+  const spot = (ev) => {
+    if (ev.clientX > innerWidth / 2) return 'right';
+    const r = groupsEl.getBoundingClientRect();
+    return ev.clientY < r.top + r.height / 2 ? 'top' : 'bottom';
+  };
+  const move = (/** @type {MouseEvent} */ ev) => {
+    if (!moving && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
+    moving = true;
+    document.body.classList.add('dnd');
+    app.dataset.adrop = spot(ev);
+  };
+  const up = (/** @type {MouseEvent} */ ev) => {
+    removeEventListener('mousemove', move);
+    removeEventListener('mouseup', up);
+    document.body.classList.remove('dnd');
+    delete app.dataset.adrop;
+    if (!moving) return;
+    dragged = true; // the click that ends the drag must not fold it
+    setTimeout(() => { dragged = false; });
+    L.activePlace = spot(ev);
+    renderActive();
+    save();
+  };
+  addEventListener('mousemove', move);
+  addEventListener('mouseup', up);
+});
+activeEl.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const f = findSession(closestEl(e.target, '.sess')?.dataset.s ?? ''), at = { x: e.clientX, y: e.clientY };
+  if (f) openSessionMenu(at, f.s);
+  else openActiveMenu(at);
+});
+// The line between the groups and the section at the left: drag it for the height, double-click for its own height.
+activeEl.addEventListener('mousedown', (e) => {
+  if (e.button !== 0 || !closestEl(e.target, '.agrip')) return;
+  const top = L.activePlace === 'top';
+  drag(e, 'col', (ev) => {
+    const r = activeEl.getBoundingClientRect(), z = (L.uiZoom ?? 100) / 100, room = (activeEl.parentElement?.clientHeight ?? 600) - 150;
+    const h = Math.max(60, Math.min(room, top ? ev.clientY - r.top : r.bottom - ev.clientY));
+    L.activeHeight = Math.round(h / z); // in CSS px: the section scales with the interface size
+    activeEl.style.height = `${L.activeHeight}px`;
+    activeEl.style.maxHeight = 'none';
+  });
+});
+activeEl.addEventListener('dblclick', (e) => {
+  if (!closestEl(e.target, '.agrip')) return;
+  delete L.activeHeight;
+  renderActive();
+  save();
+});
+// Ctrl+Shift+Space: to the terminal that has waited longest for you (finished or rang, not seen yet).
+function nextWaiting() {
+  const id = activeList(Infinity).find((x) => x !== L.active && rt.get(x)?.attn); // also one beyond the count shown
+  if (id) reveal(id);
+  else say(`${icon('check', 14)}<span>Nobody is waiting for you</span>`, '');
 }
 
 /**

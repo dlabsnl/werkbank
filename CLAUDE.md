@@ -10,13 +10,14 @@ resume. Tauri 2 (Rust) + plain JavaScript + xterm.js. Everything user-facing is 
 | `ui/base.js` | Loaded first: shared state (`L` persisted layout, `profiles`, `rt` runtime per terminal), helpers, icons, `save`, undo. Undo restores groups and terminals in place, so a held session object stays live |
 | `ui/menus.js` | Every right-click menu, and the clipboard (`copySelection`, `pasteInto`) |
 | `ui/links.js` | Ctrl+click file links (`path:line`) in terminal output, opened by `open_file` (main.rs, editor.rs) |
-| `ui/terminal.js` | One terminal: xterm + pane, start/stop its program (a sleeping one resumes once its old program has ended), new / remove terminals, warm sessions, file drop |
+| `ui/terminal.js` | One terminal: xterm + pane, start/stop its program (a sleeping one resumes once its old program has ended; a Claude resumes `convOf(s)`, the conversation it is in, which memory.js follows from Claude's `sessions\<pid>.json`), new / remove terminals (each removal logged), warm sessions, file drop |
 | `ui/memory.js` | Memory: measures every 10 s (memory.rs), the footer readout and Settings > Memory, and sleep: which waiting terminals stop to free memory (timer and budget), saved in the layout so they stay asleep at startup |
+| `ui/active.js` | `activeOrder`: which terminals the Active section lists and in what order; tested by `ui/active.test.js` |
 | `ui/budget.js` | `pickSleepers`: which waiting terminals sleep, the longest waiting first; tested by `ui/budget.test.js` |
 | `ui/panes.js` | The window: split tree, show / hide / place, maximize, focus, Alt+arrows |
-| `ui/sidebar.js` | Groups and terminals in the sidebar: rows, selection, rename, dragging (also panes by their title) |
+| `ui/sidebar.js` | Groups and terminals in the sidebar: rows, selection, rename, dragging (also panes by their title), and the Active section (below or above them, or in `#rightbar` at the right; Ctrl+Shift+Space) |
 | `ui/attention.js` | Chime, blinking, Windows notification, taskbar count, and the away command (Settings > Notifications) |
-| `ui/settings.js` | Settings (a panel at the right over the terminals): themes, fonts, sizes, profiles, groups, startup |
+| `ui/settings.js` | Settings (a panel at the right over the terminals): a menu of pages (`PAGES`), one page shown at a time, and a find box that shows the matching rows of every page (`showSettingsPage`); themes, fonts, sizes, profiles, groups, startup |
 | `ui/window.js` | Frameless window: title bar, full screen, sidebar width |
 | `ui/keys.js` | Keyboard shortcuts, go-to-terminal box (by name, label, group, and what was said in the Claude conversations) |
 | `ui/api.js` | Answers the `werkbank` command (list / open / send / close, and wait / read / search / label). `send` leaves a job on the terminal that `wait` goes by |
@@ -35,6 +36,7 @@ resume. Tauri 2 (Rust) + plain JavaScript + xterm.js. Everything user-facing is 
 | `src-tauri/src/away.rs` | The away command: seconds without keyboard or mouse input, and starting the command (argv, the terminal in environment variables) |
 | `src-tauri/src/notify.rs` | Windows notifications and the link a click on one opens |
 | `src-tauri/src/memory.rs` | Memory of Werkbank and of each terminal's program with everything it started (private working set, like Task Manager), whether that program runs something it started later (a background command: it does not sleep), and the computer's memory |
+| `src-tauri/src/update.rs` | Updates: the latest release on GitHub, downloaded with Windows' `curl.exe`, its minisign signature checked against the release key in the file, then staged over the running exe for the next start (it never restarts Werkbank). The UI side is `checkUpdate` in settings.js. Only std, serde_json and minisign-verify: tested natively through `src-tauri/native-tests` too |
 | `src-tauri/src/icon.rs`, `expand.rs` | Program icons from .exe files; `%VAR%` expansion |
 | `ui/types.d.ts` | The shared types for `tsc`: layout.json (`Layout`, `Group`, `Session`, `TreeNode`), `Profile`, `Runtime`, and every Rust command (`Commands`) and event (`Events`) with its arguments and result, so `invoke` and `listen` are checked |
 | `build.sh` | Runs inside the `werkbank-build` image: vendor files, fonts, tests, cross-compile to Windows |
@@ -51,13 +53,13 @@ docker run --rm -v "$PWD":/src -v werkbank-cargo:/usr/local/cargo/registry -v we
 ```
 
 - `build.sh` stops at the first failure of:
-  - `node ui/*.test.js` (tree.js, groups.js, links.js, budget.js, handoff.js)
+  - `node ui/*.test.js` (tree.js, groups.js, links.js, budget.js, active.js, handoff.js)
   - `tsc` in strict mode over every `ui/*.js` (types as JSDoc, shared ones in `ui/types.d.ts`)
   - ESLint (`eslint.config.mjs`) with `no-undef` on: the names the scripts share are read from the scripts themselves
     (espree, in index.html order), so a misspelled global fails the build instead of the startup
   - `cargo fmt --check` (the official Rust style guide), clippy on all targets with warnings as errors
-  - the native tests of `expand.rs`, `editor.rs` and `transcript.rs` (the last one needs serde_json: `cargo test` on
-    the package in `src-tauri/native-tests`, whose only source is that file)
+  - the native tests of `expand.rs`, `editor.rs`, `transcript.rs` and `update.rs` (the last two need serde_json and
+    minisign-verify: `cargo test` on the package in `src-tauri/native-tests`, whose only sources are those files)
 - It also builds `werkbank-tests.exe` (the Rust tests that need Windows, e.g. api.rs): run it on Windows next to the
   selftest; exit 0 = all passed. Run `cargo fmt` before committing.
 - After every build, before installing it: run `werkbank.exe --selftest` on Windows (next to a running Werkbank is
@@ -74,6 +76,15 @@ docker run --rm -v "$PWD":/src -v werkbank-cargo:/usr/local/cargo/registry -v we
   (Windows allows renaming a running exe; delete an older `werkbank.old.exe` first, it is not running), copy the new
   exe in its place and say that it is ready for the next restart.
 - Never start a second instance next to a running one: both would write the same `layout.json`.
+
+## Releasing
+
+- A release `vX.Y.Z` of `dlabsnl/werkbank` has `werkbank-X.Y.Z-windows-x64.exe` (the tested exe) and its signature
+  `werkbank-X.Y.Z-windows-x64.exe.minisig`, made by `build/sign.sh <exe> X.Y.Z` with the secret key on stdin: it signs
+  with the trusted comment `werkbank X.Y.Z` and checks the result against the key in update.rs. Without the signature,
+  Werkbanks do not update to it (and log why).
+- The secret key is only in the vault, never in a repo or on a build machine: `sign.sh` keeps it in a throwaway
+  container's memory. A new key goes out first in a release still signed with the old one.
 
 ## UI rules: the same thing looks and works the same everywhere
 
@@ -101,6 +112,8 @@ docker run --rm -v "$PWD":/src -v werkbank-cargo:/usr/local/cargo/registry -v we
 | Asleep: stopped to free memory, resumes when shown | `moon` | status mark (sidebar, go-to box), Sleep now (menus, Settings > Memory) |
 | Keep awake: never sleeps | `sun` | terminal menu |
 | Memory | `chip` | sidebar footer: opens Settings > Memory |
+| Notify | `bell` | Bring to front when done (menu, sidebar mark, the note), Settings > Notifications |
+| Settings pages | `sliders` General, `palette` Appearance, `terminal` Terminal, `app` Profiles, `groups` Groups (plus `bell`, `chip`, `keyboard`, `info` as above) | the menu of Settings |
 
 - A new meaning gets a new icon in `ICONS` (16px grid, stroke 1.4, round caps and joins); never reuse an icon for a
   different meaning, and never give one meaning two icons.
@@ -113,8 +126,9 @@ docker run --rm -v "$PWD":/src -v werkbank-cargo:/usr/local/cargo/registry -v we
 - Menus (right click) list **icon + text**.
 - Destructive actions (`trash`) either ask for a second click within 3 s (`confirmed(key)`, the button turns red)
   or act at once and are undoable (`checkpoint()` + Ctrl+Z); the Delete key acts at once because Ctrl+Z exists.
-  Locked groups never lose terminals, except one that closes itself (`werkbank close` without a name: a coding agent
-  ending its own session).
+  A lock keeps groups, not terminals: you remove terminals in a locked group like anywhere (menu, trash, Delete, close
+  all); only a program ending itself and `werkbank close <name>` leave them (one closing itself, `werkbank close`
+  without a name, still goes).
 - Text: short, sentence case, plain words; explain a setting in its row's hint, not in a dialog.
 
 ### Look
@@ -122,7 +136,10 @@ docker run --rm -v "$PWD":/src -v werkbank-cargo:/usr/local/cargo/registry -v we
 - Colors only through the theme variables (`--side --bg --fg --mut --acc --tbg --tfg`, plus `--hover --edge`).
   Fixed colors only for status: running `#3fb950`, danger `#e5484d`, attention `#f59e0b`.
 - The chrome scales with the interface size (`zoom: var(--ui)`); terminals never do (xterm measures its own font).
-- Settings: one compact row per item (like Settings > Profiles); details open in place, one at a time.
+- Settings: one page per subject in the menu at its left (`PAGES`), each with blocks of compact rows (like Settings > Profiles);
+  details open in place, one at a time. A new setting goes into the block it belongs to, so the find box finds it by
+  its label and hint; a link into Settings names the page or the row (`openSettings('#group-<id>')`). Block titles
+  are sentence case, no capitals.
 - Paths, commands and options are shown in the code font (Cascadia Mono).
 - The app icon is a full square in the accent blue to the very edge (no rounded, transparent corners) with a white W.
 
@@ -191,4 +208,8 @@ docker run --rm -v "$PWD":/src -v werkbank-cargo:/usr/local/cargo/registry -v we
   minutes and command line are checked when layout.json is loaded (main.js).
 - Searching conversations runs on a blocking thread, one search at a time; a newer search of the go-to box ends
   the older one between two files (`search_conversations` in pty.rs, `transcript::search`).
+- Updates (update.rs) only come from `https://github.com/dlabsnl/werkbank/releases/download/`, over https only (also
+  after a redirect), and only an exe whose minisign signature matches the release key in update.rs with the trusted
+  comment `werkbank <version>`, so an older signed exe cannot pass for a newer one. Only a strictly newer version
+  counts. The new exe is put in place, never started; the selftest refuses `update_check`.
 - Commits: English, `type: summary`, a body with the why.

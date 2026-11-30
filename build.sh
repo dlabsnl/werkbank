@@ -27,6 +27,7 @@ node ui/tree.test.js
 node ui/groups.test.js
 node ui/links.test.js
 node ui/budget.test.js
+node ui/active.test.js
 node ui/handoff.test.js
 # strict types (tsconfig.json: JSDoc in the UI scripts, ui/types.d.ts) and ESLint (eslint.config.mjs)
 npx tsc -p .

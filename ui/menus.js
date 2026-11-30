@@ -22,7 +22,7 @@ const menuSep = '<i class="msep"></i>';
 /** @param {MenuAt} at @param {Group} g */
 function openGroupMenu(at, g) {
   const below = subtree(L.groups, g), all = below.flatMap((x) => x.sessions), p = groupProfile(g);
-  const lockedIn = below.some((x) => isLocked(L.groups, x)), closable = below.some((x) => x.sessions.length && !isLocked(L.groups, x));
+  const lockedIn = below.some((x) => isLocked(L.groups, x)), closable = all.length > 0;
   const n = (/** @type {number} */ k, /** @type {string} */ one) => `${k} ${one}${k === 1 ? '' : 's'}`;
   const what = [all.length && n(all.length, 'terminal'), below.length > 1 && n(below.length - 1, 'subgroup')].filter(Boolean).join(' and ');
   const sleepy = all.filter(canSleep);
@@ -35,7 +35,7 @@ function openGroupMenu(at, g) {
       : { off: true, hint: 'None: only Claude terminals out of view that wait for you' })
     + menuSep
     + menuItem('rename', icon('pencil'), 'Rename', { hint: 'Or double-click the name' })
-    + menuItem('lock', icon(g.locked ? 'lock' : 'unlock'), g.locked ? 'Unlock' : 'Lock', { hint: g.locked ? 'It can be removed again' : 'It, its subgroups and their terminals cannot be removed' })
+    + menuItem('lock', icon(g.locked ? 'lock' : 'unlock'), g.locked ? 'Unlock' : 'Lock', { hint: g.locked ? 'It can be removed again' : 'It and its subgroups cannot be removed; their terminals can' })
     + menuItem('gs', progIcon(p.name, 16), 'Profile and folder…', { hint: 'For new terminals in this group' })
     + menuSep
     + (closable ? menuItem('closeall', icon('trash'), 'Close all terminals', { hint: 'Click twice · Ctrl+Z brings them back' }) : '')
@@ -66,17 +66,31 @@ function openGroupMenu(at, g) {
   };
 }
 
-// Right click on a terminal row: its color, and whether it comes to the front when it is done (attention.js).
+// Right click on a terminal row: its color, whether it comes to the front when it is done (attention.js), sleep, and
+// removing it (also in a locked group: the lock keeps the groups, not their terminals).
 /** @param {MenuAt} at @param {Session} s */
 function openSessionMenu(at, s) {
   menuEl.innerHTML = `${swatches(s.color)}<button data-front>${icon('bell', 16)}<span>${s.front ? '✓ ' : ''}Bring to front when done
     <small>Shows it and brings Werkbank forward</small></span></button>`
     + menuItem('sleep', icon('moon'), 'Sleep now', canSleep(s) ? { hint: 'Frees its memory; showing it continues the conversation' }
       : { off: true, hint: 'Only a Claude terminal out of view that waits for you' })
-    + menuItem('awake', icon('sun'), `${s.awake ? '✓ ' : ''}Keep awake`, { hint: 'Never sleeps, e.g. while a loop or a scheduled task runs in it' });
+    + menuItem('awake', icon('sun'), `${s.awake ? '✓ ' : ''}Keep awake`, { hint: 'Never sleeps, e.g. while a loop or a scheduled task runs in it' })
+    + menuSep
+    + menuItem('close', icon('trash'), 'Stop and remove', { hint: 'Click twice while it runs · Ctrl+Z brings it back' });
   showMenu(at.x, at.y);
   menuEl.onclick = (e) => {
     const t = /** @type {Element} */ (e.target), c = /** @type {HTMLElement | null} */ (t.closest('[data-color]')), fr = t.closest('[data-front]');
+    const rm = t.closest('[data-a="close"]');
+    if (rm) {
+      // like the trash button: a running one asks a second click (the row turns red), a stopped one goes at once
+      if ((rt.get(s.id)?.running || rt.get(s.id)?.starting) && !confirmed(s.id)) {
+        rm.classList.add('armed');
+        setTimeout(() => rm.classList.remove('armed'), 3000);
+        return;
+      }
+      menuEl.hidden = true;
+      return removeSession(s.id);
+    }
     if (t.closest('[data-a="sleep"]')) { menuEl.hidden = true; return sleep(s, 'by hand'); }
     if (t.closest('[data-a="awake"]')) {
       menuEl.hidden = true;

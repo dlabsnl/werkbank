@@ -59,8 +59,12 @@ const noteEl = $('#note');
 let noteTimer;
 /** @param {{ g: Group, s: Session }} f */
 function note(f) {
-  noteEl.innerHTML = `${icon('bell', 14)}<b>${esc(label(f.s))}</b><span>${esc(f.g.name)} · finished or waiting for you</span>`;
-  noteEl.dataset.id = f.s.id;
+  say(`${icon('bell', 14)}<b>${esc(label(f.s))}</b><span>${esc(f.g.name)} · finished or waiting for you</span>`, f.s.id);
+}
+/** @param {string} html escaped already @param {string} id the terminal a click shows; '' = none */
+function say(html, id) {
+  noteEl.innerHTML = html;
+  noteEl.dataset.id = id;
   noteEl.hidden = false;
   clearTimeout(noteTimer);
   noteTimer = setTimeout(() => { noteEl.hidden = true; }, 8000);

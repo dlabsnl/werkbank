@@ -146,6 +146,61 @@
     attention(b.id, true);
     await wait(300);
     ok('attention: row blinks, taskbar count', !!groupsEl.querySelector(`[data-s="${b.id}"].attn`) && badgeCount === 1);
+    // sidebar.js, active.js: the one waiting for you on top of Active; Ctrl+Shift+Space goes to it
+    ok('Active section: the terminal waiting for you on top', !$('#active').hidden && $('#active .sess')?.dataset.s === b.id && !!$('#active .acount'));
+    setActive(a.id);
+    key(' ', { code: 'Space', ctrlKey: true, shiftKey: true });
+    ok('Ctrl+Shift+Space: to the terminal waiting for you, then it no longer waits', L.active === b.id && !R(b.id).attn && !$('#active .acount'));
+    key(' ', { code: 'Space', ctrlKey: true, shiftKey: true });
+    ok('Ctrl+Shift+Space with nobody waiting: says so, stays', L.active === b.id && !$('#note').hidden && ($('#note').textContent ?? '').includes('Nobody'));
+    // dragging the Active title above the groups and back below them
+    /** @param {number} y where on the groups it is let go, 0 = top, 1 = bottom @param {number} [x] where in the window, 0 = left */
+    const dragActive = (y, x) => {
+      const h = /** @type {HTMLElement} */ ($('#active .ahead')).getBoundingClientRect(), g = groupsEl.getBoundingClientRect();
+      const to = { clientX: x === undefined ? g.left + 10 : innerWidth * x, clientY: g.top + g.height * y };
+      $('#active .ahead').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: h.left + 5, clientY: h.top + 5 }));
+      window.dispatchEvent(new MouseEvent('mousemove', to));
+      window.dispatchEvent(new MouseEvent('mouseup', to));
+    };
+    dragActive(0.1);
+    ok('drag the Active title onto the top of the groups: above them, not folded', L.activePlace === 'top' && $('#active').nextElementSibling === groupsEl && !L.activeFolded);
+    dragActive(0.5, 0.8);
+    ok('onto the right half of the window: a bar of its own at the right', L.activePlace === 'right' && $('#active').parentElement === $('#rightbar') && !$('#rightbar').hidden);
+    dragActive(0.9);
+    ok('and onto the bottom of the groups: below them again, no right bar', L.activePlace === 'bottom' && $('#active').previousElementSibling === groupsEl && $('#rightbar').hidden);
+    // how many, its menu, the width of the right bar, folding there (a rail), the height at the left
+    L.activeMax = 1;
+    renderActive();
+    ok('Active lists as many as set', $('#active').querySelectorAll('.sess').length === 1);
+    delete L.activeMax;
+    $('#active .ahead').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 60, clientY: 60 }));
+    menuEl.querySelector('[data-n="5"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    menuEl.querySelector('[data-p="right"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    ok('right-click its title: how many and where, the menu stays open', !menuEl.hidden && L.activeMax === 5 && L.activePlace === 'right' && !$('#rightbar').hidden);
+    menuEl.hidden = true;
+    delete L.activeMax;
+    const rg = $('#right-gutter');
+    rg.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: innerWidth - 260 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: innerWidth - 333 }));
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: innerWidth - 333 }));
+    ok('drag the left edge of the right bar: that wide', !rg.hidden && L.rightWidth === 333 && Math.round($('#rightbar').getBoundingClientRect().width) === 333);
+    rg.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    ok('double-click the edge: the default width again', L.rightWidth === RIGHT.default);
+    await wait(50); // the click that ends a title drag (above) is ignored until the next tick
+    $('#active .ahead').click();
+    ok('fold it at the right: a narrow rail with the icons, no edge to drag', $('#rightbar').classList.contains('rail') && $('#active').querySelectorAll('.sess').length > 0 && rg.hidden);
+    $('#active .ahead').click();
+    L.activePlace = 'bottom';
+    renderActive();
+    const ar = $('#active').getBoundingClientRect();
+    $('#active .agrip').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientY: ar.top }));
+    window.dispatchEvent(new MouseEvent('mousemove', { clientY: ar.bottom - 150 }));
+    window.dispatchEvent(new MouseEvent('mouseup', { clientY: ar.bottom - 150 }));
+    ok('drag the line above Active: that high', L.activeHeight === 150 && Math.round($('#active').getBoundingClientRect().height) === 150);
+    $('#active .agrip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    ok('double-click the line: its own height again', L.activeHeight === undefined && !$('#active').style.height);
+    attention(b.id, true);
+    await wait(300);
     setActive(b.id);
     renderSide();
 
@@ -256,6 +311,7 @@
     q(pageEl, '[data-zoom="110"]').click();
     await wait(300); // applySettings waits for the font first
     ok('interface size applies', L.uiZoom === 110 && document.documentElement.style.getPropertyValue('--ui') === '1.1');
+    await openSettings('#terminal-section'); // the font size is on the Terminal page
     const fs = /** @type {HTMLInputElement} */ (q(pageEl, '[data-k="fontSize"]')), was = L.fontSize;
     fs.value = '20';
     fs.dispatchEvent(new Event('input', { bubbles: true }));
@@ -289,6 +345,21 @@
     const stays = !pageEl.hidden;
     q(viewEl, '.pane').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     ok('a click in settings keeps it, a click on a terminal next to it closes it', stays && pageEl.hidden);
+    const shownPages = () => [...pageEl.querySelectorAll('.sp-page')].filter((p) => p instanceof HTMLElement && !p.hidden).map((p) => p instanceof HTMLElement && p.dataset.page).join();
+    await openSettings('#memory-section');
+    const onMemory = shownPages();
+    q(pageEl, '[data-nav="keys"]').click();
+    ok('settings show one page at a time; the menu switches it', onMemory === 'memory' && shownPages() === 'keys' && q(pageEl, '[data-nav="keys"]').getAttribute('aria-current') === 'page');
+    await openSettings(`#group-${group().id}`);
+    ok('a link into Settings opens the page it is on', shownPages() === 'groups' && q(pageEl, `#group-${group().id}`).getBoundingClientRect().height > 0);
+    findEl.value = 'volume';
+    findEl.dispatchEvent(new Event('input', { bubbles: true }));
+    const found = [...pageEl.querySelectorAll('.srow')].filter((r) => r.getBoundingClientRect().height > 0).length;
+    ok('the find box shows the matching rows of every page', shownPages() === 'notifications' && found === 1 && q(pageEl, '[data-k="notifyVolume"]').getBoundingClientRect().height > 0);
+    key('Escape');
+    const cleared = !pageEl.hidden && findEl.value === '' && shownPages() === 'groups';
+    key('Escape');
+    ok('Esc clears the find box first, then closes settings', cleared && pageEl.hidden);
 
     // profiles.json edited from outside: `werkbank open` finds a new profile without a restart
     const onDisk = JSON.parse(JSON.stringify(profiles));
@@ -334,7 +405,7 @@
     ok('memory: a total in the footer, per terminal, and the computer\'s memory', /\d (MB|GB)$/.test($('#mem').textContent ?? '') && (R(a.id).mem ?? 0) > 0 && memNow.ram > memNow.total);
     // sleep: a resumable terminal out of view that waits for you stops, and continues when shown again
     const pz = profiles[0], keepResume = pz.resume;
-    pz.resume = ['/k', 'echo woke-up'];
+    pz.resume = ['/k', 'echo woke-up {id}'];
     const z = newSession(group(), pz, null, 'Sleeper');
     await wait(2000);
     z.resumable = true; // its program has a conversation (Claude after the first prompt)
@@ -374,7 +445,19 @@
     z.custom = undefined;
     show(z.id, false);
     await wait(2500);
-    ok('woken when shown: it continues (resume arguments)', rz.running && !z.asleep && printed(z.id, 'woke-up'));
+    ok('woken when shown: it continues (resume arguments)', rz.running && !z.asleep && printed(z.id, `woke-up ${z.id}`));
+    // switched inside Claude (/resume, /clear): the next start continues that conversation (memory.js follow)
+    const other = uid();
+    follow(z, other);
+    ok('a conversation switched inside the terminal is kept on it', z.conv === other && convOf(z) === other);
+    hide(z.id); // out of view, as a terminal that sleeps is; showing it again wakes it
+    sleep(z, 'selftest');
+    await wait(1500);
+    show(z.id, false);
+    await wait(2500);
+    ok('woken: it continues the switched conversation, not its own id', rz.running && printed(z.id, `woke-up ${other}`));
+    follow(z, z.id);
+    ok('back in its own conversation: nothing extra kept', z.conv === undefined);
     await openSettings('#memory-section');
     ok('Settings > Memory lists every terminal with what it uses', pageEl.querySelectorAll('#mem-list .srow').length === allSessions().length);
     closeSettings();
@@ -399,16 +482,23 @@
     await wait(600);
     ok('close: a locked group refuses, a terminal closing itself goes anyway', refused && !allSessions().some((s) => s.name === 'Three'));
     g3.locked = false;
-    // Delete on a selection: a terminal in a locked group goes on the second press (sidebar.js deleteSelected)
+    // a lock keeps the group, not its terminals: the right-click menu, the trash button and Delete remove them
+    // (menus.js openSessionMenu, sidebar.js)
     await API.open({ profile: 'Cmd2', name: 'Four' });
     const four = must(allSessions().find((s) => s.name === 'Four'), 'Four');
-    const g4 = must(findSession(four.id), 'Four').g;
-    g4.locked = true;
+    must(findSession(four.id), 'Four').g.locked = true;
+    renderSide();
+    ok('locked group: its terminal still has the trash button', !!groupsEl.querySelector(`[data-s="${four.id}"] [data-act="close"]`));
+    q(groupsEl, `[data-s="${four.id}"]`).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 50 }));
+    q(menuEl, '[data-a="close"]').click();
+    ok('menu, locked group: Stop and remove asks twice while it runs', !menuEl.hidden && armed === four.id && !!findSession(four.id));
+    q(menuEl, '[data-a="close"]').click();
+    ok('menu, locked group: the second click removes it', menuEl.hidden && !findSession(four.id));
+    key('z', { code: 'KeyZ', ctrlKey: true });
+    ok('menu, locked group: Ctrl+Z brings it back', !!findSession(four.id));
     toggleSelect(four.id);
     key('Delete');
-    ok('Delete, locked group: the first press only arms', armed === 'del' && !!findSession(four.id) && $('#selbar').textContent.includes('Delete again'));
-    key('Delete');
-    ok('Delete, locked group: the second press stops it', !findSession(four.id) && !selected.size);
+    ok('Delete, locked group: stops it at once', !findSession(four.id) && !selected.size);
     key('z', { code: 'KeyZ', ctrlKey: true });
     ok('Delete, locked group: Ctrl+Z brings it back', !!findSession(four.id));
     must(findSession(four.id), 'Four').g.locked = false; // undo put back a copy of the group
@@ -584,6 +674,12 @@
     await openSettings();
     ok('Settings > Notifications has the away command, empty', /** @type {HTMLInputElement} */ (q(pageEl, '[data-k="awayCommand"]')).value === '' && !!pageEl.querySelector('[data-k="awayAfter"]'));
     closeSettings();
+
+    // updates (settings.js, update.rs): on by default, in Settings > About, never in the selftest
+    await openSettings('#about-section');
+    ok('Settings > About has Updates, on by default', /** @type {HTMLInputElement} */ (q(pageEl, '[data-k="autoUpdate"]')).checked);
+    closeSettings();
+    ok('updates: the selftest never downloads or replaces its exe', await invoke('update_check').then(() => false, (e) => /selftest/.test(String(e))));
 
     // the content security policy must not block what Werkbank itself uses
     ok('csp: program icons shown', [...document.querySelectorAll('img.picon')].some((i) => i instanceof HTMLImageElement && i.complete && i.naturalWidth > 0));

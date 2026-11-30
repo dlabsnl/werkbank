@@ -86,6 +86,10 @@ const ICONS = {
   unlock: '<rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 4.8-1"/>',
   undo: '<path d="M4 6.5h6a3 3 0 0 1 0 6H7"/><path d="M6.5 4 4 6.5 6.5 9"/>',
   sidebar: '<rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/>',
+  sliders: '<path d="M2.5 4.5H9M12 4.5h1.5M2.5 11.5H4M7 11.5h6.5"/><circle cx="10.5" cy="4.5" r="1.5"/><circle cx="5.5" cy="11.5" r="1.5"/>',
+  palette: '<path d="M8 2.25a5.75 5.75 0 0 0 0 11.5c.75 0 1.2-.55 1.2-1.15 0-.75-.6-1.05-.6-1.75 0-.7.55-1.25 1.25-1.25h1.65a2.25 2.25 0 0 0 2.25-2.25c0-2.85-2.55-5.1-5.75-5.1z"/><path d="M4.75 7.75h.01M6.5 5h.01M9.75 5h.01"/>',
+  app: '<rect x="2" y="3" width="12" height="10" rx="1.75"/><path d="M2 6.25h12M4.25 4.6h.01M6 4.6h.01"/>',
+  groups: '<rect x="2.5" y="2.5" width="11" height="4.25" rx="1.2"/><rect x="2.5" y="9.25" width="11" height="4.25" rx="1.2"/>',
   info: '<circle cx="8" cy="8" r="5.75"/><path d="M8 7.5v3.25M8 5.25h.01"/>',
   pencil: '<path d="M10.5 3.5l2 2L6 12l-2.75.75L4 10z"/><path d="M9.25 4.75l2 2"/>',
   trash: '<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8"/>',
@@ -154,7 +158,8 @@ function save() {
 // conversation, shells get their saved screen); undoing an open stops it again; profile edits in Settings come back too.
 // Undoable: exactly the fields of Snapshot (groups with their terminals, split tree, active terminal, remembered pane
 // spots, profiles). Not undoable on purpose: settings (theme, fonts, sizes, notifications, sidebar, sleep), the maximized pane,
-// the selection, the sidebar width and a terminal's label (a program sets it with `werkbank label`: taking back
+// the selection, the sidebar width, the order the terminals were used in (`recent`), the Active section (folded, where it
+// is, how many, its height and the right bar's width) and a terminal's label (a program sets it with `werkbank label`: taking back
 // something else must not put an older label back). A new field in Layout belongs in one of these two lists.
 // (not `history`: that name is the browser's own window.history)
 /** @typedef {{ groups: Group[], tree: TreeNode | null, active: string | null, spots?: Layout['spots'], profiles?: Profile[] }} Snapshot */
@@ -202,6 +207,8 @@ function updateUndo() {
 }
 
 const allSessions = () => groupTree(L.groups).flatMap(({ g }) => g.sessions); // in sidebar order
+/** the id of a terminal's conversation: its own, or the one it switched to inside Claude @param {Session} s */
+const convOf = (s) => s.conv ?? s.id;
 /** @param {string} id @returns {{ g: Group, s: Session } | undefined} */
 function findSession(id) {
   for (const g of L.groups) {
